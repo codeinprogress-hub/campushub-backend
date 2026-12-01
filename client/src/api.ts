@@ -22,6 +22,8 @@ export type ApiError = {
   message: string
 }
 
+const tokenCache = new Map<string, string>()
+
 async function readError(response: Response): Promise<ApiError> {
   try {
     const body = (await response.json()) as Partial<ApiError>
@@ -34,6 +36,29 @@ async function readError(response: Response): Promise<ApiError> {
   return { code: 'REQUEST_FAILED', message: 'The reservation service is unavailable.' }
 }
 
+export async function fetchAuthToken(userId: string): Promise<string> {
+  const key = userId.trim()
+  const cached = tokenCache.get(key)
+  if (cached) return cached
+
+  const response = await fetch('/api/v1/auth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: key }),
+  })
+  if (!response.ok) throw await readError(response)
+  const body = (await response.json()) as { token: string }
+  tokenCache.set(key, body.token)
+  return body.token
+}
+
+function authHeaders(token: string): HeadersInit {
+  return {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  }
+}
+
 export async function fetchResources(type: ResourceType | 'ALL'): Promise<Resource[]> {
   const query = type === 'ALL' ? '' : `?type=${encodeURIComponent(type)}`
   const response = await fetch(`/api/v1/resources${query}`)
@@ -42,7 +67,10 @@ export async function fetchResources(type: ResourceType | 'ALL'): Promise<Resour
 }
 
 export async function fetchBookings(userId: string): Promise<Reservation[]> {
-  const response = await fetch(`/api/v1/reservations/user/${encodeURIComponent(userId)}`)
+  const token = await fetchAuthToken(userId)
+  const response = await fetch(`/api/v1/reservations/user/${encodeURIComponent(userId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
   if (!response.ok) throw await readError(response)
   return (await response.json()) as Reservation[]
 }
@@ -53,9 +81,10 @@ export async function createReservation(input: {
   startTime: string
   endTime: string
 }): Promise<Reservation> {
+  const token = await fetchAuthToken(input.userId)
   const response = await fetch('/api/v1/reservations', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(token),
     body: JSON.stringify(input),
   })
   if (!response.ok) throw await readError(response)

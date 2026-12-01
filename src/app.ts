@@ -1,5 +1,6 @@
 import express, { NextFunction, Request, Response } from 'express';
 import { resetMemoryStore } from './data/memory-store';
+import { sanitizeRequest } from './middleware/sanitize';
 import { ErrorResponse } from './types/reservation';
 import reservationRouter from './routes/reservation.routes';
 
@@ -10,7 +11,8 @@ import './models/reservation.model';
 export function createApp(): express.Express {
   const app = express();
 
-  app.use(express.json());
+  app.use(express.json({ limit: '32kb' }));
+  app.use(sanitizeRequest);
 
   app.get('/', (_req: Request, res: Response) => {
     res.status(200).json({
@@ -18,9 +20,11 @@ export function createApp(): express.Express {
       version: '1.0.0',
       contract: 'docs/openapi.yaml',
       endpoints: [
+        'POST /api/v1/auth/token',
         'GET /api/v1/resources',
         'POST /api/v1/reservations',
         'GET /api/v1/reservations/user/{userId}',
+        'PATCH /api/v1/reservations/{id}/cancel',
       ],
     });
   });

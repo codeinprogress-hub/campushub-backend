@@ -1,6 +1,7 @@
 import { resetMemoryStore, saveReservation } from '../data/memory-store';
 import { HttpError } from '../errors/http-error';
 import {
+  cancelReservation,
   createReservation,
   listActiveReservationsForUser,
   listResources,
@@ -177,4 +178,19 @@ describe('CampusHub reservations', () => {
     expect(rows.map((row) => row.resourceId)).toEqual(['res-101', 'res-102']);
     expect(rows.every((row) => row.status === 'PENDING')).toBe(true);
   });
+
+  it('lets an owner cancel their reservation and rejects IDOR cancel attempts', () => {
+    const created = createReservation(
+      slot('res-101', 'user-owner', '2026-10-05T10:00:00Z', '2026-10-05T11:00:00Z'),
+    );
+
+    expect(() => cancelReservation(created.id, 'user-other')).toThrow(
+      expect.objectContaining({ status: 403, code: 'FORBIDDEN' }),
+    );
+
+    const cancelled = cancelReservation(created.id, 'user-owner');
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(listActiveReservationsForUser('user-owner')).toHaveLength(0);
+  });
 });
+

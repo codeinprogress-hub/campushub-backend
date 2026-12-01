@@ -47,6 +47,23 @@ export function saveReservation(reservation: Reservation): Reservation {
   return { ...stored };
 }
 
+export function findStoredReservationById(id: string): Reservation | undefined {
+  const found = reservations.find((reservation) => reservation.id === id);
+  return found ? { ...found } : undefined;
+}
+
+export function updateStoredReservation(
+  id: string,
+  patch: Partial<Reservation>,
+): Reservation | undefined {
+  const index = reservations.findIndex((reservation) => reservation.id === id);
+  if (index < 0) {
+    return undefined;
+  }
+  reservations[index] = { ...reservations[index], ...patch };
+  return { ...reservations[index] };
+}
+
 /** Restores the catalog and clears reservations. Used by local tests. */
 export function resetMemoryStore(): void {
   resources = seedResources.map((resource) => ({ ...resource }));

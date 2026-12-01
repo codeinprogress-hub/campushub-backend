@@ -17,6 +17,15 @@ async function resetStore(request: APIRequestContext): Promise<void> {
   expect(reset.status()).toBe(204);
 }
 
+async function studentToken(request: APIRequestContext, userId: string): Promise<string> {
+  const response = await request.post('/api/v1/auth/token', {
+    data: { userId },
+  });
+  expect(response.status()).toBe(200);
+  const body = (await response.json()) as { token: string };
+  return body.token;
+}
+
 async function openHome(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'CampusHub' })).toBeVisible();
@@ -43,7 +52,9 @@ test('Student receives conflict alert on double-booking', async ({ page, request
   const date = tomorrowUtcDate();
   await resetStore(request);
 
+  const seedToken = await studentToken(request, 'user-seed');
   const seeded = await request.post('/api/v1/reservations', {
+    headers: { Authorization: `Bearer ${seedToken}` },
     data: {
       resourceId: 'res-102',
       userId: 'user-seed',
@@ -65,7 +76,10 @@ test('Student receives conflict alert on double-booking', async ({ page, request
   const bookings = page.getByRole('region', { name: 'My Bookings' });
   await expect(bookings.getByText('3D Printer A')).toHaveCount(0);
 
-  const mine = await request.get('/api/v1/reservations/user/user-789');
+  const mineToken = await studentToken(request, 'user-789');
+  const mine = await request.get('/api/v1/reservations/user/user-789', {
+    headers: { Authorization: `Bearer ${mineToken}` },
+  });
   expect(mine.status()).toBe(200);
   expect(await mine.json()).toEqual([]);
 });

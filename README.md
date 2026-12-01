@@ -8,9 +8,13 @@ Runtime storage is in memory, so the API can be exercised locally without MongoD
 
 | Method | Path | Success | Error cases |
 | --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/token` | `200` demo JWT for a student `userId` (Lab 10) | `400` when `userId` is blank |
 | `GET` | `/api/v1/resources` | `200` array of resources. Optional `type` query filters by `ROOM`, `EQUIPMENT`, or `LAB`. | `400` when `type` is present but empty |
-| `POST` | `/api/v1/reservations` | `201` reservation. Server assigns `id` and sets `status` to `PENDING`. | `400` invalid body or non-ISO-8601 date-time. `409` when the resource is already reserved for an overlapping interval |
-| `GET` | `/api/v1/reservations/user/{userId}` | `200` array of that user's `PENDING` and `CONFIRMED` reservations | `400` when `userId` is blank |
+| `POST` | `/api/v1/reservations` | `201` reservation. Requires Bearer JWT; body `userId` must match token. | `401`/`403` auth failures; `400` invalid body; `409` overlap |
+| `GET` | `/api/v1/reservations/user/{userId}` | `200` active reservations for the authenticated student only | `401`/`403` if token missing or not self; `400` blank `userId` |
+| `PATCH` | `/api/v1/reservations/{id}/cancel` | `200` cancelled reservation (owner only) | `401`/`403`/`404` |
+
+Lab 10 security notes: `docs/security-audit.md`, `docs/security-scan-results.md`, middleware in `src/middleware/`.
 
 `User`, `Resource`, and `Reservation` are defined under `components/schemas`. Matching Mongoose models live in `src/models/`. They are not connected unless you add a database later. Local requests use `src/data/memory-store.ts`.
 

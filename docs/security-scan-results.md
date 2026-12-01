@@ -1,0 +1,7 @@
+npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+found 0 vulnerabilities
+
+
+## ESLint security plugin
+
+Enabled via `eslint-plugin-security` in `eslint.config.mjs` (recommended rule set).

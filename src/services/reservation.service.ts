@@ -1,8 +1,10 @@
 import {
+  findStoredReservationById,
   listStoredReservations,
   listStoredResources,
   nextReservationId,
   saveReservation,
+  updateStoredReservation,
 } from '../data/memory-store';
 import { HttpError } from '../errors/http-error';
 import {
@@ -31,8 +33,9 @@ const ALLOWED_BODY_FIELDS = new Set<string>([
  * ISO 8601 date-time. Requires a time component and a timezone (`Z` or ±hh:mm).
  * Date-only values such as `2026-10-01` are rejected.
  */
+// Fixed-width ISO-8601 date-time (time + timezone required).
 const ISO_8601_DATE_TIME =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/; // eslint-disable-line security/detect-unsafe-regex -- bounded ISO grammar
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -164,4 +167,38 @@ export function listActiveReservationsForUser(userId: unknown): Reservation[] {
   return listStoredReservations()
     .filter((reservation) => reservation.userId === id && ACTIVE_STATUSES.has(reservation.status))
     .sort((left, right) => Date.parse(left.startTime) - Date.parse(right.startTime));
+}
+
+/**
+ * Cancels a reservation. `actorUserId` must own the row (IDOR protection).
+ */
+export function cancelReservation(
+  reservationId: unknown,
+  actorUserId: unknown,
+): Reservation {
+  const id = requireNonEmptyString(reservationId, 'id');
+  const actor = requireNonEmptyString(actorUserId, 'userId');
+  const existing = findStoredReservationById(id);
+
+  if (!existing) {
+    throw new HttpError(404, 'NOT_FOUND', 'Reservation not found.');
+  }
+
+  if (existing.userId !== actor) {
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'You may only cancel your own reservations.',
+    );
+  }
+
+  if (existing.status === 'CANCELLED') {
+    return existing;
+  }
+
+  const updated = updateStoredReservation(id, { status: 'CANCELLED' });
+  if (!updated) {
+    throw new HttpError(404, 'NOT_FOUND', 'Reservation not found.');
+  }
+  return updated;
 }

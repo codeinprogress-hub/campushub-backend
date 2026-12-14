@@ -11,7 +11,7 @@ CampusHub is a full-stack campus resource reservation system built across CS 550
 | --- | --- |
 | Frontend (Vercel / Render / Railway) | https://campushub-frontend-five.vercel.app/ |
 | API health / root | https://campushub-backend-tc0e.onrender.com |
-| Screencast (5 min, public) | `TODO_SCREENCAST_URL` |
+| Screencast (5 min, public) | https://youtu.be/VbDy0xUF1Ys |
 
 ### Lab 12 audit artifacts
 

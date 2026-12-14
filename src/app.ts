@@ -1,3 +1,4 @@
+import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import { resetMemoryStore } from './data/memory-store';
 import { sanitizeRequest } from './middleware/sanitize';
@@ -11,6 +12,16 @@ import './models/reservation.model';
 export function createApp(): express.Express {
   const app = express();
 
+  const allowedOrigins = (process.env.CORS_ORIGIN ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    }),
+  );
   app.use(express.json({ limit: '32kb' }));
   app.use(sanitizeRequest);
 

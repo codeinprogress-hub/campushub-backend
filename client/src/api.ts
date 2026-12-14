@@ -22,6 +22,13 @@ export type ApiError = {
   message: string
 }
 
+/** Empty in local Vite (proxy). Set VITE_API_BASE_URL in production, e.g. https://api.example.com */
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+
+function apiUrl(path: string): string {
+  return `${API_BASE}${path}`
+}
+
 const tokenCache = new Map<string, string>()
 
 async function readError(response: Response): Promise<ApiError> {
@@ -41,7 +48,7 @@ export async function fetchAuthToken(userId: string): Promise<string> {
   const cached = tokenCache.get(key)
   if (cached) return cached
 
-  const response = await fetch('/api/v1/auth/token', {
+  const response = await fetch(apiUrl('/api/v1/auth/token'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ userId: key }),
@@ -61,14 +68,14 @@ function authHeaders(token: string): HeadersInit {
 
 export async function fetchResources(type: ResourceType | 'ALL'): Promise<Resource[]> {
   const query = type === 'ALL' ? '' : `?type=${encodeURIComponent(type)}`
-  const response = await fetch(`/api/v1/resources${query}`)
+  const response = await fetch(apiUrl(`/api/v1/resources${query}`))
   if (!response.ok) throw await readError(response)
   return (await response.json()) as Resource[]
 }
 
 export async function fetchBookings(userId: string): Promise<Reservation[]> {
   const token = await fetchAuthToken(userId)
-  const response = await fetch(`/api/v1/reservations/user/${encodeURIComponent(userId)}`, {
+  const response = await fetch(apiUrl(`/api/v1/reservations/user/${encodeURIComponent(userId)}`), {
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!response.ok) throw await readError(response)
@@ -82,7 +89,7 @@ export async function createReservation(input: {
   endTime: string
 }): Promise<Reservation> {
   const token = await fetchAuthToken(input.userId)
-  const response = await fetch('/api/v1/reservations', {
+  const response = await fetch(apiUrl('/api/v1/reservations'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify(input),

@@ -1,157 +1,182 @@
-# CampusHub Reservation API
+# CampusHub — Final Capstone Handoff
 
-Contract-driven reservation engine for CS 5500 Lab 2. The OpenAPI document in `docs/openapi.yaml` is the source of truth for the resource catalog and time-slotted bookings. Express routes, TypeScript interfaces, and Mongoose models follow that contract.
+CampusHub is a full-stack campus resource reservation system built across CS 5500 Labs 1–12 with an agent-driven SDLC. Students browse bookable resources (rooms, equipment, labs), create time-slotted reservations, see conflict errors on double-booking, and manage their active bookings. The active runtime API in `src/` uses an in-memory store for fast local/E2E demos; `lab3/` preserves the MongoDB three-tier architecture exercise.
 
-Runtime storage is in memory, so the API can be exercised locally without MongoDB.
+**Production repository:** https://github.com/codeinprogress-hub/campushub-backend  
+**Release tag (create after push):** `v1.0.0`
 
-## What the contract covers
+### Live links (fill before Canvas submit)
 
-| Method | Path | Success | Error cases |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/auth/token` | `200` demo JWT for a student `userId` (Lab 10) | `400` when `userId` is blank |
-| `GET` | `/api/v1/resources` | `200` array of resources. Optional `type` query filters by `ROOM`, `EQUIPMENT`, or `LAB`. | `400` when `type` is present but empty |
-| `POST` | `/api/v1/reservations` | `201` reservation. Requires Bearer JWT; body `userId` must match token. | `401`/`403` auth failures; `400` invalid body; `409` overlap |
-| `GET` | `/api/v1/reservations/user/{userId}` | `200` active reservations for the authenticated student only | `401`/`403` if token missing or not self; `400` blank `userId` |
-| `PATCH` | `/api/v1/reservations/{id}/cancel` | `200` cancelled reservation (owner only) | `401`/`403`/`404` |
+| Surface | URL |
+| --- | --- |
+| Frontend (Vercel / Render / Railway) | `TODO_FRONTEND_URL` |
+| API health / root | https://campushub-backend-tc0e.onrender.com |
+| Screencast (5 min, public) | `TODO_SCREENCAST_URL` |
 
-Lab 10 security notes: `docs/security-audit.md`, `docs/security-scan-results.md`, middleware in `src/middleware/`.
+### Lab 12 audit artifacts
 
-`User`, `Resource`, and `Reservation` are defined under `components/schemas`. Matching Mongoose models live in `src/models/`. They are not connected unless you add a database later. Local requests use `src/data/memory-store.ts`.
+- Prompt trajectory report: [`docs/prompt-trajectory-report.md`](docs/prompt-trajectory-report.md)
+- Security audit: [`docs/security-audit.md`](docs/security-audit.md)
+- Security scan log: [`docs/security-scan-results.md`](docs/security-scan-results.md)
+- Agent rules: [`AGENT.md`](AGENT.md)
 
-Seeded resources:
+---
 
-| id | name | type | location |
-| --- | --- | --- | --- |
-| `res-101` | Study Room 302 | `ROOM` | Library, Floor 3 |
-| `res-102` | 3D Printer A | `EQUIPMENT` | Student Center Makerspace |
-| `res-103` | Chemistry Teaching Lab | `LAB` | Science Hall, Room 210 |
+## Architecture overview
 
-Resource types are `ROOM`, `EQUIPMENT`, and `LAB`. A filter such as `type=STUDY_ROOM` is a non-empty string, so it returns `200` and an empty array. Use `type=ROOM` to retrieve Study Room 302.
+```mermaid
+flowchart LR
+  subgraph client [React client :5173]
+    UI[Booking desk]
+    APIJS[api.ts + JWT]
+  end
+  subgraph api [Express API :3000]
+    MW[sanitize + auth]
+    RT[routes]
+    SVC[reservation.service]
+    MEM[memory-store]
+  end
+  UI --> APIJS --> MW --> RT --> SVC --> MEM
+  E2E[Playwright] --> UI
+  E2E --> RT
+  CI[GitHub Actions] --> Jest[Jest]
+  CI --> Audit[npm audit]
+```
 
-Overlapping intervals on the same resource conflict. A booking that starts at the previous booking's `endTime` does not.
+**Separation of concerns**
 
-## Run locally
+| Layer | Location | Responsibility |
+| --- | --- | --- |
+| UI | `client/` | Resource filter, booking form, My Bookings |
+| HTTP | `src/routes/` | Auth token, resources, reservations, cancel |
+| Domain | `src/services/` | Validation, overlap/`409`, ownership cancel |
+| Data | `src/data/memory-store.ts` | Seeded catalog + reservation rows |
+| Contract | `docs/openapi.yaml` | Field names, enums, status codes |
+| Three-tier Mongo lab | `lab3/` | Routes → controllers → services → Mongoose |
+
+---
+
+## Quick start (Node)
+
+**Prerequisites:** Node.js 20+ (24 OK), npm 10+
 
 ```bash
+git clone https://github.com/codeinprogress-hub/campushub-backend.git
+cd campushub-backend
 npm install
-npm run dev
 ```
 
-The server listens on port `3000` unless `PORT` is set. `npm run dev` reloads TypeScript in place. To produce the `dist/` build:
-
-```bash
-npm run build
-npm start
-```
-
-`npx ts-node src/server.ts` also starts the server.
-
-Lint the TypeScript sources and the OpenAPI contract:
-
-```bash
-npm run lint
-npm run lint:api
-```
-
-Run the test suite:
-
-```bash
-npm test
-```
-
-The linter reports the file as valid OpenAPI 3.0.3. Its recommended ruleset also prints three warnings that come from the lab itself: the server URL must be `http://localhost:3000/api/v1`, this assignment does not ask for a license, and `User` is a domain schema with no route of its own.
-
-## Manual checks
-
-List resources:
-
-```bash
-curl -X GET "http://localhost:3000/api/v1/resources"
-```
-
-Filter by type:
-
-```bash
-curl -X GET "http://localhost:3000/api/v1/resources?type=ROOM"
-curl -X GET "http://localhost:3000/api/v1/resources?type=STUDY_ROOM"
-```
-
-Empty filter (expect `400`):
-
-```bash
-curl -X GET "http://localhost:3000/api/v1/resources?type="
-```
-
-Create a reservation (expect `201`):
-
-```bash
-curl -X POST "http://localhost:3000/api/v1/reservations" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "resourceId": "res-101",
-    "userId": "user-456",
-    "startTime": "2026-10-01T10:00:00Z",
-    "endTime": "2026-10-01T11:00:00Z"
-  }'
-```
-
-Repeat that payload (expect `409`):
-
-```json
-{ "code": "DOUBLE_BOOKING", "message": "Resource is already reserved for this time slot." }
-```
-
-List the student's active reservations:
-
-```bash
-curl -X GET "http://localhost:3000/api/v1/reservations/user/user-456"
-```
-
-## Lab 8: auto-healing CI
-
-`.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`. The `test` job installs dependencies with `npm ci`, runs `npm run lint`, and runs `npm test`. Jest writes `test-results.log`.
-
-The `auto-fix` job runs only when that Jest step fails (`if: failure()`). It passes the log and the production files under `src/` to `scripts/auto-heal.mjs`. The script asks GitHub Models, OpenAI, or Anthropic — whichever credential the workflow has — to patch the bug without editing tests. If the model is unavailable or its patch still fails Jest, the script repairs the inverted half-open overlap check itself, and only when the log shows both symptoms: a free slot rejected with `409`, and a real overlap accepted. It re-runs Jest and keeps the patch only when the suite passes.
-
-The job then pushes `fix/auto-heal-<run id>` and opens one pull request back into the branch that failed. It does not open a second pull request when one auto-heal request is already open. Review that diff before merging. The pull request body is the audit checklist: production source only, conflict detection repaired rather than removed, and the suite green.
-
-`lab3/` is a separate Lab 3 app and is not part of this workflow.
-
-## End-to-end reservation tests
-
-`client/` is the booking desk. It runs at http://localhost:5173 and proxies `/api` to the Express API on port 3000. `e2e/scenarios/reservation.feature` is the Gherkin for the two journeys: a student books Study Room 302 tomorrow at 10:00 AM, and a second student is blocked from a 2:00 PM hold on 3D Printer A. `e2e/reservation.spec.ts` plays those steps with `getByRole`, `getByLabel`, and `getByText`.
-
-Playwright starts both servers. The API process gets `E2E=1`, which exposes `POST /api/v1/test/reset` so each scenario begins with the seeded catalog and no reservations. That route is not registered otherwise. A reservation lasts one hour. The page reads the clock in UTC, so 10:00 is 10:00 AM and 14:00 is 2:00 PM.
-
-```bash
-npm install
-npx playwright install --with-deps
-npm run test:e2e
-```
-
-To click through the desk yourself, start the API and the client in two terminals:
+Terminal A — API:
 
 ```bash
 npm run dev
+# http://localhost:3000
+```
+
+Terminal B — React desk:
+
+```bash
 npm run dev:client
+# http://localhost:5173  (proxies /api → :3000)
 ```
 
-To exercise the loop, branch `test/breaking-reservation-change` inverts `intervalsOverlap` so non-overlapping bookings throw `409`. Pushing that branch runs CI. `main` keeps the correct predicate, so the workflow stays green there.
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `PORT` | No (default `3000`) | API listen port |
+| `JWT_SECRET` | Recommended in deploy | HS256 secret for student JWTs |
+| `CORS_ORIGIN` | Recommended in deploy | Frontend origin(s), comma-separated (e.g. `https://xxx.vercel.app`) |
+| `E2E` | Test only | Set `1` to enable `POST /api/v1/test/reset` |
+| `VITE_API_BASE_URL` | Frontend deploy only | API origin for the React build (e.g. `https://xxx.onrender.com`) |
+
+Copy pattern for deploy dashboards:
+
+```bash
+PORT=3000
+JWT_SECRET=replace-with-long-random-string
+```
+
+Issue a demo token (Lab 10):
+
+```bash
+curl -s -X POST http://localhost:3000/api/v1/auth/token \
+  -H 'Content-Type: application/json' \
+  -d '{"userId":"user-456"}'
+```
+
+Then call protected routes with `Authorization: Bearer <token>`.
+
+---
+
+## Docker
+
+Build and run the API container:
+
+```bash
+docker compose up --build
+# API: http://localhost:3000
+```
+
+The Compose file externalizes `JWT_SECRET` and exposes a health check against `/`.  
+Run the Vite client with Node (`npm run dev:client`) against that API, or point your hosted frontend at the container URL.
+
+---
+
+## Tests & CI
+
+```bash
+npm test                 # healer checks + Jest
+npm run test:e2e         # Playwright (boots API + client)
+npm run lint             # tsc + eslint-plugin-security
+npm run audit:security   # npm audit --audit-level=high
+```
+
+GitHub Actions (`.github/workflows/ci.yml`): install → **security audit** → lint → Jest; optional auto-heal job on Jest failure.
+
+Gherkin acceptance criteria: `e2e/scenarios/reservation.feature`  
+Playwright implementation: `e2e/reservation.spec.ts`
+
+---
+
+## API map (runtime)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth/token` | Demo JWT for a `userId` |
+| `GET` | `/api/v1/resources` | Public catalog; optional `type` |
+| `POST` | `/api/v1/reservations` | JWT; body `userId` must match token |
+| `GET` | `/api/v1/reservations/user/:userId` | JWT; self only |
+| `PATCH` | `/api/v1/reservations/:id/cancel` | JWT; owner only |
+
+Seeded resources: `res-101` Study Room 302, `res-102` 3D Printer A, `res-103` Chemistry Teaching Lab.
+
+---
+
+## Screencast checklist (5 minutes, unedited)
+
+1. **Live app (2 min):** open production frontend → book a room → force a double-booking conflict → show My Bookings.  
+2. **Agent steering (2 min):** open `AGENT.md` / trajectory report → narrate one Lab 4 or Lab 9 correction loop.  
+3. **CI & tests (1 min):** show green GitHub Actions + run `npm test` locally.
+
+Link the public video in the table at the top of this README before submitting Canvas.
+
+---
 
 ## Repository map
 
-- `docs/openapi.yaml` — OpenAPI 3.0.3 contract
-- `.github/workflows/ci.yml` — lint, Jest, and the conditional auto-heal job
-- `scripts/auto-heal.mjs` — reads `test-results.log` and patches `src/`
-- `src/types/reservation.ts` — TypeScript interfaces for the schemas
-- `src/routes/reservation.routes.ts` — Express routes mounted at `/api/v1`
-- `src/services/reservation.service.ts` — validation and conflict checks
-- `src/services/reservation.service.test.ts` — Jest coverage for those checks
-- `src/models/` — Mongoose schemas aligned with the contract
-- `client/` — React booking desk (Vite, port 5173)
-- `playwright.config.ts` — boots the API and the client, then runs Chromium, Firefox, and WebKit
-- `e2e/scenarios/reservation.feature` — Gherkin for the success and conflict journeys
-- `e2e/reservation.spec.ts` — Playwright steps for that feature
-- `src/app.ts` — application wiring
-- `src/server.ts` — process entry point
-- `lab3/` — Lab 3 three-tier app, outside this CI workflow
+- `src/` — production Express API (memory store + JWT/sanitize middleware)
+- `client/` — React booking desk
+- `e2e/` — Gherkin + Playwright
+- `lab3/` — MongoDB three-tier lab snapshot
+- `docs/` — OpenAPI, security audit, prompt trajectory
+- `.github/workflows/ci.yml` — lint, audit, Jest, auto-heal
+- `Dockerfile` / `docker-compose.yml` — API container handoff
+- `scripts/auto-heal.mjs` — CI repair assistant for overlap regressions
+
+## Tagging the final release
+
+```bash
+git tag -a v1.0.0 -m "CampusHub capstone release"
+git push origin v1.0.0
+```

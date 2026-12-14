@@ -4,7 +4,16 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'lab3/**', 'coverage/**', 'scripts/**', 'client/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'lab3/**',
+      'coverage/**',
+      'scripts/**',
+      'client/**',
+      // Contract-only Mongoose schemas; runtime API uses memory-store (audit-clean).
+      'src/models/**',
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,

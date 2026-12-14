@@ -5,10 +5,6 @@ import { sanitizeRequest } from './middleware/sanitize';
 import { ErrorResponse } from './types/reservation';
 import reservationRouter from './routes/reservation.routes';
 
-import './models/user.model';
-import './models/resource.model';
-import './models/reservation.model';
-
 export function createApp(): express.Express {
   const app = express();
 
